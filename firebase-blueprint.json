@@ -1,0 +1,497 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Registered SMM panel user profile, balance, custom rates, role, and tier.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "displayName": { "type": "string", "maxLength": 120 },
+        "photoURL": { "type": "string", "maxLength": 500 },
+        "email": { "type": "string", "format": "email", "maxLength": 200 },
+        "role": { "type": "string", "enum": ["user", "admin", "owner"] },
+        "tier": { "type": "string", "enum": ["Standard", "Reseller", "VIP"] },
+        "status": { "type": "string", "enum": ["Active", "Suspended"] },
+        "balance": { "type": "number" },
+        "totalSpent": { "type": "number" },
+        "ordersCount": { "type": "number" },
+        "customRates": { "type": "object", "description": "Optional map of serviceId -> custom rate per 1000" },
+        "apiKeyMasked": { "type": "string", "maxLength": 64 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "lastLogin": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "name", "email", "role", "tier", "status", "balance", "totalSpent", "ordersCount", "createdAt", "updatedAt"]
+    },
+    "ApiKeyRecord": {
+      "title": "ApiKeyRecord",
+      "description": "Server-only SHA-256 hashed public v2 API key mapping to a user account.",
+      "type": "object",
+      "properties": {
+        "hash": { "type": "string", "minLength": 64, "maxLength": 64, "pattern": "^[a-f0-9]+$" },
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "keyMasked": { "type": "string", "maxLength": 64 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["hash", "uid", "keyMasked", "createdAt"]
+    },
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Authoritative owner/admin membership record keyed by lowercase email with granular permissions and standing.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 3, "maxLength": 200 },
+        "email": { "type": "string", "format": "email", "maxLength": 200 },
+        "role": { "type": "string", "enum": ["owner", "admin"] },
+        "status": { "type": "string", "enum": ["Active", "Suspended"] },
+        "permissions": { "type": "object" },
+        "grantedBy": { "type": "string", "maxLength": 200 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "lastLoginAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["email", "role", "status", "permissions", "grantedBy", "createdAt"]
+    },
+    "DebugProbe": {
+      "title": "DebugProbe",
+      "description": "Temporary diagnostic write probe document used by admins on the Admin Dashboard.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "uid": { "type": "string", "maxLength": 128 },
+        "email": { "type": "string", "maxLength": 200 },
+        "role": { "type": "string", "enum": ["owner", "admin", "user"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "uid", "email", "role", "createdAt"]
+    },
+    "AdminInvite": {
+      "title": "AdminInvite",
+      "description": "Owner-issued Gmail administrator invitation with pre-configured permissions.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 200 },
+        "permissions": { "type": "object" },
+        "status": { "type": "string", "enum": ["Pending", "Accepted", "Revoked"] },
+        "invitedBy": { "type": "string", "maxLength": 200 },
+        "acceptedUid": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "acceptedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "email", "permissions", "status", "invitedBy", "createdAt"]
+    },
+    "SecurityAlert": {
+      "title": "SecurityAlert",
+      "description": "Owner-only security alert generated on unauthorized or rate-limited /admin/login attempts.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "type": { "type": "string", "enum": ["unknown_admin_login", "rate_limited_admin_login"] },
+        "emailAttempted": { "type": "string", "maxLength": 200 },
+        "ip": { "type": "string", "maxLength": 64 },
+        "userAgent": { "type": "string", "maxLength": 200 },
+        "count": { "type": "number" },
+        "lockedUntilMs": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "type", "emailAttempted", "ip", "count", "createdAt"]
+    },
+    "ProviderConfig": {
+      "title": "ProviderConfig",
+      "description": "Upstream SMM API provider configuration (admin only; secrets encrypted server-side).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "apiUrl": { "type": "string", "minLength": 8, "maxLength": 500 },
+        "apiKeyEncrypted": { "type": "string", "maxLength": 1000 },
+        "apiKeyMasked": { "type": "string", "maxLength": 64 },
+        "adapterType": { "type": "string", "enum": ["smm_v2"] },
+        "note": { "type": "string", "maxLength": 500 },
+        "enabled": { "type": "boolean" },
+        "balance": { "type": "number" },
+        "currency": { "type": "string", "maxLength": 16 },
+        "lowBalanceThreshold": { "type": "number" },
+        "lowBalanceAlert": { "type": "boolean" },
+        "servicesCount": { "type": "number" },
+        "status": { "type": "string", "enum": ["Connected", "Degraded", "Disconnected"] },
+        "latencyMs": { "type": "number" },
+        "lastSyncedAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "apiUrl", "apiKeyMasked", "adapterType", "enabled", "balance", "currency", "servicesCount", "status", "createdAt", "updatedAt"]
+    },
+    "ProviderService": {
+      "title": "ProviderService",
+      "description": "Raw service catalog entry fetched from an upstream provider (admin only).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "providerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "providerName": { "type": "string", "maxLength": 120 },
+        "providerServiceId": { "type": "string", "maxLength": 64 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 240 },
+        "category": { "type": "string", "maxLength": 80 },
+        "serviceType": { "type": "string", "enum": ["Default", "Package", "Custom Comments", "Drip-feed"] },
+        "description": { "type": "string", "maxLength": 1000 },
+        "providerRatePer1000": { "type": "number" },
+        "previousProviderRate": { "type": "number" },
+        "priceChanged": { "type": "boolean" },
+        "min": { "type": "number" },
+        "max": { "type": "number" },
+        "refill": { "type": "boolean" },
+        "dripFeed": { "type": "boolean" },
+        "cancel": { "type": "boolean" },
+        "fetchedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "providerId", "providerServiceId", "name", "category", "providerRatePer1000", "min", "max", "fetchedAt"]
+    },
+    "ServiceCategory": {
+      "title": "ServiceCategory",
+      "description": "Storefront service category with icon, default margin, visibility, and display order.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "slug": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "icon": { "type": "string", "maxLength": 40 },
+        "sortOrder": { "type": "number" },
+        "defaultMarginPercent": { "type": "number" },
+        "enabled": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "slug", "sortOrder", "defaultMarginPercent", "enabled", "updatedAt"]
+    },
+    "PublishedService": {
+      "title": "PublishedService",
+      "description": "Storefront service visible to customers, mapped to an upstream provider or manual fulfillment.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayId": { "type": "number" },
+        "providerId": { "type": "string", "maxLength": 128 },
+        "providerName": { "type": "string", "maxLength": 120 },
+        "providerServiceId": { "type": "string", "maxLength": 64 },
+        "isManual": { "type": "boolean" },
+        "backupProviderId": { "type": "string", "maxLength": 128 },
+        "backupProviderName": { "type": "string", "maxLength": 120 },
+        "backupProviderServiceId": { "type": "string", "maxLength": 64 },
+        "backupProviderRatePer1000": { "type": "number" },
+        "category": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "serviceType": { "type": "string", "enum": ["Default", "Package", "Custom Comments", "Drip-feed"] },
+        "name": { "type": "string", "minLength": 1, "maxLength": 240 },
+        "description": { "type": "string", "maxLength": 1000 },
+        "providerRatePer1000": { "type": "number" },
+        "previousProviderRate": { "type": "number" },
+        "priceChanged": { "type": "boolean" },
+        "lossRisk": { "type": "boolean" },
+        "providerUnavailable": { "type": "boolean" },
+        "autoDisabledReason": { "type": "string", "maxLength": 200 },
+        "marginPercent": { "type": "number" },
+        "ratePer1000": { "type": "number" },
+        "min": { "type": "number" },
+        "max": { "type": "number" },
+        "avgTime": { "type": "string", "maxLength": 64 },
+        "refill": { "type": "boolean" },
+        "dripFeed": { "type": "boolean" },
+        "cancel": { "type": "boolean" },
+        "enabled": { "type": "boolean" },
+        "sortOrder": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "displayId", "providerId", "providerServiceId", "category", "serviceType", "name", "providerRatePer1000", "marginPercent", "ratePer1000", "min", "max", "enabled", "sortOrder", "updatedAt"]
+    },
+    "OrderRecord": {
+      "title": "OrderRecord",
+      "description": "User campaign order (server-created and server-updated only).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "orderNumber": { "type": "number" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userEmail": { "type": "string", "format": "email", "maxLength": 200 },
+        "serviceId": { "type": "string", "maxLength": 128 },
+        "serviceDisplayId": { "type": "number" },
+        "serviceName": { "type": "string", "maxLength": 240 },
+        "serviceType": { "type": "string", "enum": ["Default", "Package", "Custom Comments", "Drip-feed"] },
+        "category": { "type": "string", "maxLength": 80 },
+        "providerId": { "type": "string", "maxLength": 128 },
+        "providerName": { "type": "string", "maxLength": 120 },
+        "providerServiceId": { "type": "string", "maxLength": 64 },
+        "activeProviderId": { "type": "string", "maxLength": 128 },
+        "activeProviderName": { "type": "string", "maxLength": 120 },
+        "activeProviderServiceId": { "type": "string", "maxLength": 64 },
+        "providerOrderId": { "type": "string", "maxLength": 128 },
+        "sellPrice": { "type": "number" },
+        "providerCost": { "type": "number" },
+        "profit": { "type": "number" },
+        "providerActualCharge": { "type": "number" },
+        "link": { "type": "string", "minLength": 2, "maxLength": 500 },
+        "quantity": { "type": "number" },
+        "comments": { "type": "string", "maxLength": 4000 },
+        "runs": { "type": "number" },
+        "interval": { "type": "number" },
+        "charge": { "type": "number" },
+        "refunded": { "type": "boolean" },
+        "refundedAmount": { "type": "number" },
+        "startCount": { "type": "number" },
+        "remains": { "type": "number" },
+        "refillSupported": { "type": "boolean" },
+        "cancelSupported": { "type": "boolean" },
+        "refillStatus": { "type": "string", "enum": ["None", "Requested", "Processing", "Completed", "Rejected"] },
+        "refillId": { "type": "string", "maxLength": 128 },
+        "errorMessage": { "type": "string", "maxLength": 500 },
+        "needsReviewReason": { "type": "string", "maxLength": 500 },
+        "idempotencyKey": { "type": "string", "maxLength": 128 },
+        "providerDispatched": { "type": "boolean" },
+        "dispatchLock": { "type": "boolean" },
+        "dispatchAttempts": { "type": "number" },
+        "usedBackupProvider": { "type": "boolean" },
+        "providerResponseRaw": { "type": "string", "maxLength": 1000 },
+        "status": { "type": "string", "enum": ["Pending", "Pending - Awaiting Stock", "Processing", "In Progress", "Needs Review", "Completed", "Partial", "Canceled", "Failed"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "orderNumber", "userId", "userEmail", "serviceId", "serviceName", "serviceType", "category", "link", "quantity", "charge", "status", "createdAt", "updatedAt"]
+    },
+    "TransactionRecord": {
+      "title": "TransactionRecord",
+      "description": "Immutable financial ledger entry written only by the server inside Firestore transactions.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userEmail": { "type": "string", "maxLength": 200 },
+        "type": { "type": "string", "enum": ["Deposit", "Order", "Refund", "Adjustment"] },
+        "description": { "type": "string", "maxLength": 300 },
+        "reason": { "type": "string", "maxLength": 300 },
+        "actorEmail": { "type": "string", "maxLength": 200 },
+        "amount": { "type": "number" },
+        "balanceBefore": { "type": "number" },
+        "balanceAfter": { "type": "number" },
+        "method": { "type": "string", "maxLength": 80 },
+        "referenceId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "type", "description", "reason", "actorEmail", "amount", "balanceBefore", "balanceAfter", "method", "createdAt"]
+    },
+    "PaymentProof": {
+      "title": "PaymentProof",
+      "description": "Manual deposit proof submitted by a user and reviewed by an admin.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userEmail": { "type": "string", "format": "email", "maxLength": 200 },
+        "method": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "amount": { "type": "number" },
+        "referenceId": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "note": { "type": "string", "maxLength": 500 },
+        "screenshotLabel": { "type": "string", "maxLength": 200 },
+        "screenshotPreviewUrl": { "type": "string", "maxLength": 200000 },
+        "status": { "type": "string", "enum": ["Pending", "Approved", "Rejected"] },
+        "reviewedBy": { "type": "string", "maxLength": 200 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "userEmail", "method", "amount", "referenceId", "status", "createdAt", "updatedAt"]
+    },
+    "SupportTicket": {
+      "title": "SupportTicket",
+      "description": "Customer support ticket header.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userEmail": { "type": "string", "format": "email", "maxLength": 200 },
+        "subject": { "type": "string", "minLength": 2, "maxLength": 200 },
+        "category": { "type": "string", "enum": ["Order Issue", "Payment", "API", "General"] },
+        "priority": { "type": "string", "enum": ["Low", "Medium", "High"] },
+        "status": { "type": "string", "enum": ["Open", "Answered", "Closed"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "userEmail", "subject", "category", "priority", "status", "createdAt", "updatedAt"]
+    },
+    "TicketMessage": {
+      "title": "TicketMessage",
+      "description": "Message inside a support ticket conversation thread.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ticketId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "senderId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "sender": { "type": "string", "enum": ["user", "support"] },
+        "senderName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "body": { "type": "string", "minLength": 1, "maxLength": 2000 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ticketId", "senderId", "sender", "senderName", "body", "createdAt"]
+    },
+    "SiteSettings": {
+      "title": "SiteSettings",
+      "description": "Global site theme, branding, favicon, SEO, fonts, custom colors, currency, session TTL, payment instructions, and maintenance mode.",
+      "type": "object",
+      "properties": {
+        "siteName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "logoUrl": { "type": "string", "maxLength": 500 },
+        "faviconUrl": { "type": "string", "maxLength": 500 },
+        "seoTitle": { "type": "string", "maxLength": 160 },
+        "seoDescription": { "type": "string", "maxLength": 400 },
+        "currency": { "type": "string", "minLength": 3, "maxLength": 8 },
+        "currencySymbol": { "type": "string", "maxLength": 8 },
+        "defaultTheme": { "type": "string", "minLength": 2, "maxLength": 64 },
+        "displayFont": { "type": "string", "maxLength": 80 },
+        "bodyFont": { "type": "string", "maxLength": 80 },
+        "customColors": { "type": "object" },
+        "announcement": { "type": "string", "maxLength": 500 },
+        "globalMarginPercent": { "type": "number" },
+        "minDeposit": { "type": "number" },
+        "supportEmail": { "type": "string", "maxLength": 200 },
+        "maintenanceMode": { "type": "boolean" },
+        "maintenanceMessage": { "type": "string", "maxLength": 600 },
+        "adminSessionDuration": { "type": "string", "enum": ["12h", "7d"] },
+        "autoDisableOnLowBalance": { "type": "boolean" },
+        "autoDisableLossRisk": { "type": "boolean" },
+        "autoAdjustPriceOnRateIncrease": { "type": "boolean" },
+        "providerBalanceCacheSeconds": { "type": "number" },
+        "paymentMethods": { "type": "object" },
+        "manualPaymentInstructions": { "type": "object" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "updatedBy": { "type": "string", "maxLength": 200 }
+      },
+      "required": ["siteName", "currency", "defaultTheme", "globalMarginPercent", "minDeposit", "maintenanceMode", "updatedAt"]
+    },
+    "CmsRevision": {
+      "title": "CmsRevision",
+      "description": "Version history snapshot for landing page CMS allowing one-click undo/revert.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "summary": { "type": "string", "maxLength": 200 },
+        "actorEmail": { "type": "string", "maxLength": 200 },
+        "snapshot": { "type": "object" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "summary", "actorEmail", "snapshot", "createdAt"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Immutable admin and system security audit event with old/new values and IP.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "actorUid": { "type": "string", "maxLength": 128 },
+        "actorRole": { "type": "string", "enum": ["owner", "admin", "user", "system"] },
+        "actorEmail": { "type": "string", "maxLength": 200 },
+        "action": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "target": { "type": "string", "maxLength": 200 },
+        "oldValue": { "type": "string", "maxLength": 400 },
+        "newValue": { "type": "string", "maxLength": 400 },
+        "ip": { "type": "string", "maxLength": 64 },
+        "detail": { "type": "string", "maxLength": 1000 },
+        "severity": { "type": "string", "enum": ["info", "warning", "critical"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "actorEmail", "action", "target", "detail", "severity", "createdAt"]
+    },
+    "ProviderApiLog": {
+      "title": "ProviderApiLog",
+      "description": "Immutable provider API call log written server-side with redacted secrets.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "providerId": { "type": "string", "maxLength": 128 },
+        "providerName": { "type": "string", "maxLength": 120 },
+        "action": { "type": "string", "maxLength": 64 },
+        "status": { "type": "string", "enum": ["success", "error", "timeout", "rate_limited"] },
+        "latencyMs": { "type": "number" },
+        "orderNumber": { "type": "number" },
+        "error": { "type": "string", "maxLength": 800 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "providerId", "providerName", "action", "status", "latencyMs", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "User profile and wallet balance; users may read their own document and update safe profile fields only."
+    },
+    "/apiKeys/{keyHash}": {
+      "schema": { "$ref": "#/entities/ApiKeyRecord" },
+      "description": "Server-only API key hash directory; inaccessible to clients."
+    },
+    "/admins/{adminEmail}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Owner/admin directory keyed by lowercase email; Owner write only, self or Owner read."
+    },
+    "/debug/{debugId}": {
+      "schema": { "$ref": "#/entities/DebugProbe" },
+      "description": "Admin-only diagnostic write test documents."
+    },
+    "/adminInvites/{inviteId}": {
+      "schema": { "$ref": "#/entities/AdminInvite" },
+      "description": "Owner-issued Gmail admin invites; Owner & server access only."
+    },
+    "/securityAlerts/{alertId}": {
+      "schema": { "$ref": "#/entities/SecurityAlert" },
+      "description": "Unauthorized/rate-limited admin login attempt alerts; Owner read, server write only."
+    },
+    "/providers/{providerId}": {
+      "schema": { "$ref": "#/entities/ProviderConfig" },
+      "description": "Upstream SMM providers; strictly admin only."
+    },
+    "/providerServices/{docId}": {
+      "schema": { "$ref": "#/entities/ProviderService" },
+      "description": "Raw catalog imported from providers; strictly admin only."
+    },
+    "/categories/{categoryId}": {
+      "schema": { "$ref": "#/entities/ServiceCategory" },
+      "description": "Public service categories; public read, admin write."
+    },
+    "/services/{serviceId}": {
+      "schema": { "$ref": "#/entities/PublishedService" },
+      "description": "Published services catalog (provider or manual); public read when enabled or admin read."
+    },
+    "/orders/{orderId}": {
+      "schema": { "$ref": "#/entities/OrderRecord" },
+      "description": "User orders; owner or admin read/write."
+    },
+    "/transactions/{transactionId}": {
+      "schema": { "$ref": "#/entities/TransactionRecord" },
+      "description": "Financial ledger; owner or admin read, server-only writes."
+    },
+    "/paymentProofs/{proofId}": {
+      "schema": { "$ref": "#/entities/PaymentProof" },
+      "description": "Manual deposit proofs; owner or admin read/write."
+    },
+    "/tickets/{ticketId}": {
+      "schema": { "$ref": "#/entities/SupportTicket" },
+      "description": "Support tickets; owner or admin access."
+    },
+    "/tickets/{ticketId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/TicketMessage" },
+      "description": "Ticket conversation messages; parent ticket owner or admin."
+    },
+    "/settings/{docId}": {
+      "schema": { "$ref": "#/entities/SiteSettings" },
+      "description": "Site settings (site, cms, legal public get; emails admin-only); admin write."
+    },
+    "/cmsRevisions/{revId}": {
+      "schema": { "$ref": "#/entities/CmsRevision" },
+      "description": "CMS version snapshots for undo/revert; admin read/write."
+    },
+    "/auditLogs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Security audit logs; Owner reads all, Admin reads own."
+    },
+    "/providerApiLogs/{logId}": {
+      "schema": { "$ref": "#/entities/ProviderApiLog" },
+      "description": "Upstream SMM API call telemetry; admin read only."
+    }
+  }
+}

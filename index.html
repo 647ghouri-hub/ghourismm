@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>GhouriSmm — Modern Multi-Theme SMM Panel</title>
+    <meta name="description" content="Automated social media marketing panel for agencies, creators, and resellers. Instant delivery, transparent wholesale rates, and real-time order tracking." />
+    <meta property="og:title" content="GhouriSmm — Modern Multi-Theme SMM Panel" />
+    <meta property="og:description" content="Automated social media marketing panel for agencies, creators, and resellers." />
+    <meta property="og:type" content="website" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400..700;1,9..40,400..700&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap"
+      rel="stylesheet"
+    />
+    <script>
+      (function () {
+        try {
+          var valid = {
+            'light-clean': { bg: '#f8fafc', text: '#0f172a', dark: false },
+            'dark-pro': { bg: '#09090f', text: '#f8fafc', dark: true },
+            'midnight-neon': { bg: '#050b18', text: '#f0f9ff', dark: true },
+            'ocean': { bg: '#061822', text: '#f0fdfa', dark: true },
+            'sunset': { bg: '#fffaf5', text: '#2a1208', dark: false },
+            'emerald': { bg: '#f6faf8', text: '#062118', dark: false }
+          };
+          var saved = localStorage.getItem('smm_theme');
+          var def = localStorage.getItem('smm_default_theme');
+          var id = (saved && valid[saved]) ? saved : ((def && valid[def]) ? def : 'light-clean');
+          var meta = valid[id];
+          var root = document.documentElement;
+          root.setAttribute('data-theme', id);
+          root.style.backgroundColor = meta.bg;
+          root.style.color = meta.text;
+          if (meta.dark) {
+            root.classList.add('dark');
+          } else {
+            root.classList.remove('dark');
+          }
+        } catch (e) {}
+      })();
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <noscript>
+      <div style="font-family:system-ui,sans-serif;max-width:480px;margin:10vh auto;padding:24px;border:1px solid #cbd5e1;border-radius:12px;background:#ffffff;color:#0f172a;text-align:center">
+        <h1 style="font-size:18px;margin:0 0 8px">JavaScript Required</h1>
+        <p style="font-size:14px;color:#475569;margin:0">Please enable JavaScript in your browser to open GhouriSmm.</p>
+      </div>
+    </noscript>
+    <script>
+      (function () {
+        var shown = false;
+        function showBootError(reason) {
+          if (shown || window.__SOCIALPULSE_MOUNTED__) return;
+          shown = true;
+          var root = document.getElementById('root');
+          if (!root) return;
+          root.innerHTML =
+            '<div style="min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px;font-family:system-ui,sans-serif">' +
+            '<div style="max-width:460px;width:100%;padding:24px;border:1px solid #e2e8f0;border-radius:12px;background:#ffffff;color:#0f172a;box-shadow:0 10px 25px rgba(15,23,42,0.08);text-align:center">' +
+            '<h1 style="font-size:18px;font-weight:700;margin:0 0 8px">App failed to load</h1>' +
+            '<p style="font-size:13px;color:#475569;margin:0 0 16px;word-break:break-word">' +
+            String(reason || 'A required asset could not be loaded.') +
+            '</p>' +
+            '<button type="button" onclick="window.location.reload()" style="padding:10px 18px;border:none;border-radius:8px;background:#2563eb;color:#ffffff;font-weight:600;font-size:13px;cursor:pointer">Reload Page</button>' +
+            '</div></div>';
+        }
+        window.addEventListener('error', function (e) {
+          if (!window.__SOCIALPULSE_MOUNTED__) {
+            showBootError((e && e.message) || 'Script failed to initialize.');
+          }
+        });
+        window.addEventListener('unhandledrejection', function (e) {
+          if (!window.__SOCIALPULSE_MOUNTED__) {
+            var msg = e && e.reason ? (e.reason.message || String(e.reason)) : 'Module startup error.';
+            showBootError(msg);
+          }
+        });
+      })();
+    </script>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

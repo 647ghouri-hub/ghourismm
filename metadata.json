@@ -1,0 +1,8 @@
+{
+  "name": "SocialPulse",
+  "description": "Modern multi-theme SMM panel platform with public storefront, user dashboard, and admin control plane.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

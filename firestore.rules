@@ -1,0 +1,559 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: default deny everything unless explicitly permitted below
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // -------------------------------------------------------------------------
+    // Global Helpers (Email & admins/{email} Based — Zero Custom Claim Dependency)
+    // -------------------------------------------------------------------------
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidEmailId(emailId) {
+      return emailId is string
+        && emailId.size() >= 3
+        && emailId.size() <= 200
+        && emailId.matches('^[^/\\s@]+@[^/\\s@]+\\.[^/\\s@]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isSelf(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function hasTokenEmail() {
+      return isSignedIn()
+        && ('email' in request.auth.token)
+        && request.auth.token.email is string;
+    }
+
+    function isOwner() {
+      return hasTokenEmail()
+        && request.auth.token.email.lower() == '647ghouri@gmail.com';
+    }
+
+    function isAdmin() {
+      return isOwner() || (
+        hasTokenEmail()
+        && exists(/databases/$(database)/documents/admins/$(request.auth.token.email.lower()))
+        && get(/databases/$(database)/documents/admins/$(request.auth.token.email.lower())).data.get('status', 'Active') != 'Suspended'
+      );
+    }
+
+    function isOptionalString(data, key, maxLen) {
+      return !(key in data) || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    function isOptionalNumber(data, key) {
+      return !(key in data) || (data[key] is number);
+    }
+
+    function isOptionalBool(data, key) {
+      return !(key in data) || (data[key] is bool);
+    }
+
+    function isOptionalMap(data, key) {
+      return !(key in data) || (data[key] is map);
+    }
+
+    function isOptionalTimestamp(data, key) {
+      return !(key in data) || (data[key] is timestamp);
+    }
+
+    // -------------------------------------------------------------------------
+    // Entity Validation Helpers
+    // -------------------------------------------------------------------------
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll([
+          'uid', 'name', 'email', 'role', 'tier', 'status',
+          'balance', 'totalSpent', 'ordersCount', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'name', 'displayName', 'photoURL', 'email', 'role', 'tier', 'status',
+          'balance', 'totalSpent', 'ordersCount', 'customRates', 'apiKeyMasked',
+          'createdAt', 'updatedAt', 'lastLogin'
+        ])
+        && data.uid == userId
+        && isValidId(data.uid)
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && isOptionalString(data, 'displayName', 120)
+        && isOptionalString(data, 'photoURL', 500)
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 200
+        && data.role in ['user', 'admin', 'owner']
+        && data.tier in ['Standard', 'Reseller', 'VIP']
+        && data.status in ['Active', 'Suspended']
+        && data.balance is number && data.balance >= 0
+        && data.totalSpent is number && data.totalSpent >= 0
+        && data.ordersCount is number && data.ordersCount >= 0
+        && isOptionalMap(data, 'customRates')
+        && isOptionalString(data, 'apiKeyMasked', 64)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && isOptionalTimestamp(data, 'lastLogin');
+    }
+
+    function isValidAdminRecord(data, adminEmail) {
+      return data.keys().hasAll(['email', 'role', 'status', 'permissions', 'grantedBy', 'createdAt'])
+        && data.keys().hasOnly(['uid', 'email', 'role', 'status', 'permissions', 'grantedBy', 'createdAt', 'lastLoginAt', 'updatedAt'])
+        && isValidEmailId(adminEmail)
+        && data.email is string && data.email.lower() == adminEmail.lower()
+        && data.role in ['owner', 'admin']
+        && data.status in ['Active', 'Suspended']
+        && data.permissions is map
+        && data.grantedBy is string && data.grantedBy.size() >= 1 && data.grantedBy.size() <= 200
+        && data.createdAt is timestamp;
+    }
+
+    function isValidAdminInvite(data, inviteId) {
+      return data.keys().hasAll(['id', 'email', 'permissions', 'status', 'invitedBy', 'createdAt'])
+        && data.keys().hasOnly(['id', 'email', 'permissions', 'status', 'invitedBy', 'acceptedUid', 'createdAt', 'acceptedAt'])
+        && data.id == inviteId
+        && isValidId(data.id)
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 200
+        && data.permissions is map
+        && data.status in ['Pending', 'Accepted', 'Revoked']
+        && data.invitedBy is string && data.invitedBy.size() >= 1 && data.invitedBy.size() <= 200
+        && data.createdAt is timestamp;
+    }
+
+    function isValidServiceCategory(data, categoryId) {
+      return data.keys().hasAll([
+          'id', 'name', 'slug', 'sortOrder', 'defaultMarginPercent', 'enabled', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'name', 'slug', 'icon', 'sortOrder', 'defaultMarginPercent', 'enabled', 'updatedAt'
+        ])
+        && data.id == categoryId
+        && isValidId(data.id)
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 80
+        && data.slug is string && data.slug.size() >= 1 && data.slug.size() <= 80
+        && isOptionalString(data, 'icon', 40)
+        && data.sortOrder is number
+        && data.defaultMarginPercent is number && data.defaultMarginPercent >= 0 && data.defaultMarginPercent <= 10000
+        && data.enabled is bool
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPublishedService(data, serviceId) {
+      return data.keys().hasAll([
+          'id', 'displayId', 'providerId', 'providerServiceId', 'category', 'serviceType', 'name',
+          'providerRatePer1000', 'marginPercent', 'ratePer1000', 'min', 'max',
+          'enabled', 'sortOrder', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'displayId', 'providerId', 'providerName', 'providerServiceId', 'isManual',
+          'backupProviderId', 'backupProviderName', 'backupProviderServiceId', 'backupProviderRatePer1000',
+          'category', 'serviceType', 'name', 'description', 'providerRatePer1000', 'previousProviderRate',
+          'priceChanged', 'lossRisk', 'providerUnavailable', 'autoDisabledReason',
+          'marginPercent', 'ratePer1000', 'min', 'max', 'avgTime',
+          'refill', 'dripFeed', 'cancel', 'enabled', 'sortOrder', 'updatedAt'
+        ])
+        && data.id == serviceId
+        && isValidId(data.id)
+        && data.displayId is number && data.displayId >= 1
+        && data.providerId is string && data.providerId.size() >= 1 && data.providerId.size() <= 128
+        && isOptionalString(data, 'providerName', 120)
+        && data.providerServiceId is string && data.providerServiceId.size() >= 1 && data.providerServiceId.size() <= 64
+        && isOptionalBool(data, 'isManual')
+        && isOptionalString(data, 'backupProviderId', 128)
+        && isOptionalString(data, 'backupProviderName', 120)
+        && isOptionalString(data, 'backupProviderServiceId', 64)
+        && isOptionalNumber(data, 'backupProviderRatePer1000')
+        && data.category is string && data.category.size() >= 1 && data.category.size() <= 80
+        && data.serviceType in ['Default', 'Package', 'Custom Comments', 'Drip-feed']
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 240
+        && isOptionalString(data, 'description', 1000)
+        && data.providerRatePer1000 is number && data.providerRatePer1000 >= 0
+        && isOptionalNumber(data, 'previousProviderRate')
+        && isOptionalBool(data, 'priceChanged')
+        && isOptionalBool(data, 'lossRisk')
+        && isOptionalBool(data, 'providerUnavailable')
+        && isOptionalString(data, 'autoDisabledReason', 200)
+        && data.marginPercent is number && data.marginPercent >= 0 && data.marginPercent <= 10000
+        && data.ratePer1000 is number && data.ratePer1000 >= 0
+        && data.min is number && data.min >= 1
+        && data.max is number && data.max >= data.min
+        && isOptionalString(data, 'avgTime', 64)
+        && isOptionalBool(data, 'refill')
+        && isOptionalBool(data, 'dripFeed')
+        && isOptionalBool(data, 'cancel')
+        && data.enabled is bool
+        && data.sortOrder is number
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSupportTicket(data, ticketId) {
+      return data.keys().hasAll([
+          'id', 'userId', 'userEmail', 'subject', 'category', 'priority',
+          'status', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'userId', 'userEmail', 'subject', 'category', 'priority',
+          'status', 'createdAt', 'updatedAt'
+        ])
+        && data.id == ticketId
+        && isValidId(data.id)
+        && isValidId(data.userId)
+        && data.userEmail is string && data.userEmail.size() >= 3 && data.userEmail.size() <= 200
+        && data.subject is string && data.subject.size() >= 2 && data.subject.size() <= 200
+        && data.category in ['Order Issue', 'Payment', 'API', 'General']
+        && data.priority in ['Low', 'Medium', 'High']
+        && data.status in ['Open', 'Answered', 'Closed']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTicketMessage(data, messageId, ticketId) {
+      return data.keys().hasAll([
+          'id', 'ticketId', 'senderId', 'sender', 'senderName', 'body', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'ticketId', 'senderId', 'sender', 'senderName', 'body', 'createdAt'
+        ])
+        && data.id == messageId
+        && isValidId(data.id)
+        && data.ticketId == ticketId
+        && isValidId(data.ticketId)
+        && isValidId(data.senderId)
+        && data.sender in ['user', 'support']
+        && data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 120
+        && data.body is string && data.body.size() >= 1 && data.body.size() <= 2000
+        && data.createdAt is timestamp;
+    }
+
+    function isValidPaymentProof(data, proofId) {
+      return data.keys().hasAll([
+          'id', 'userId', 'userEmail', 'method', 'amount', 'referenceId',
+          'status', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'userId', 'userEmail', 'method', 'amount', 'referenceId',
+          'note', 'screenshotLabel', 'screenshotPreviewUrl', 'status',
+          'reviewedBy', 'createdAt', 'updatedAt'
+        ])
+        && data.id == proofId
+        && isValidId(data.id)
+        && isValidId(data.userId)
+        && data.userEmail is string && data.userEmail.size() >= 3 && data.userEmail.size() <= 200
+        && data.method is string && data.method.size() >= 2 && data.method.size() <= 80
+        && data.amount is number && data.amount > 0
+        && data.referenceId is string && data.referenceId.size() >= 2 && data.referenceId.size() <= 140
+        && isOptionalString(data, 'note', 500)
+        && isOptionalString(data, 'screenshotLabel', 200)
+        && isOptionalString(data, 'screenshotPreviewUrl', 200000)
+        && isOptionalString(data, 'reviewedBy', 200)
+        && data.status in ['Pending', 'Approved', 'Rejected']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // -------------------------------------------------------------------------
+    // Health Check & Admin Diagnostic Write Test Collections
+    // -------------------------------------------------------------------------
+    match /test/connection {
+      allow get: if true;
+      allow list, write: if false;
+    }
+
+    match /debug/{debugId} {
+      allow get: if isValidId(debugId) && isAdmin();
+      allow list: if isAdmin();
+      allow create, update, delete: if isValidId(debugId) && isAdmin();
+    }
+
+    // -------------------------------------------------------------------------
+    // Server-Only Secret Collections (Zero Client Access)
+    // -------------------------------------------------------------------------
+    match /apiKeys/{keyHash} {
+      allow read, write: if false;
+    }
+
+    // -------------------------------------------------------------------------
+    // Users (PII & Wallet Protected; Users can NEVER edit own role or balance)
+    // -------------------------------------------------------------------------
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isSelf(userId) || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if isValidId(userId)
+        && isSignedIn()
+        && isSelf(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (!hasTokenEmail() || incoming().email.lower() == request.auth.token.email.lower())
+        && incoming().balance == 0
+        && incoming().totalSpent == 0
+        && incoming().ordersCount == 0
+        && incoming().status == 'Active'
+        && (
+          incoming().role == 'user' ||
+          (incoming().role == 'owner' && isOwner()) ||
+          (incoming().role == 'admin' && isAdmin())
+        );
+
+      allow update: if isValidId(userId)
+        && isSignedIn()
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (
+            isAdmin()
+            && incoming().balance == existing().balance
+            && !(existing().email.lower() == '647ghouri@gmail.com' && incoming().role != 'owner')
+          ) ||
+          (
+            isSelf(userId)
+            && incoming().role == existing().role
+            && incoming().balance == existing().balance
+            && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'displayName', 'photoURL', 'lastLogin', 'updatedAt'])
+          )
+        );
+
+      allow delete: if false;
+    }
+
+    // -------------------------------------------------------------------------
+    // Admins Collection (admins/{email_lowercase} — Owner Write Only)
+    // -------------------------------------------------------------------------
+    match /admins/{adminEmail} {
+      allow get: if isValidEmailId(adminEmail) && (
+        isOwner() ||
+        (hasTokenEmail() && request.auth.token.email.lower() == adminEmail)
+      );
+      allow list: if isOwner();
+
+      allow create: if isValidEmailId(adminEmail)
+        && isOwner()
+        && isValidAdminRecord(incoming(), adminEmail)
+        && incoming().createdAt == request.time;
+
+      allow update: if isValidEmailId(adminEmail)
+        && isOwner()
+        && isValidAdminRecord(incoming(), adminEmail)
+        && adminEmail != '647ghouri@gmail.com';
+
+      allow delete: if isValidEmailId(adminEmail)
+        && isOwner()
+        && adminEmail != '647ghouri@gmail.com';
+    }
+
+    match /adminInvites/{inviteId} {
+      allow get, list: if isOwner();
+      allow create, update: if isValidId(inviteId)
+        && isOwner()
+        && isValidAdminInvite(incoming(), inviteId);
+      allow delete: if isValidId(inviteId) && isOwner();
+    }
+
+    // -------------------------------------------------------------------------
+    // Security Alerts (Owner Read Only)
+    // -------------------------------------------------------------------------
+    match /securityAlerts/{alertId} {
+      allow get: if isValidId(alertId) && isOwner();
+      allow list: if isOwner();
+      allow create, update, delete: if false;
+    }
+
+    // -------------------------------------------------------------------------
+    // Providers & Provider Raw Services (Admin Read/Write)
+    // -------------------------------------------------------------------------
+    match /providers/{providerId} {
+      allow get: if isValidId(providerId) && isAdmin();
+      allow list: if isAdmin();
+      allow create, update, delete: if isValidId(providerId) && isAdmin();
+    }
+
+    match /providerServices/{docId} {
+      allow get: if isValidId(docId) && isAdmin();
+      allow list: if isAdmin();
+      allow create, update, delete: if isValidId(docId) && isAdmin();
+    }
+
+    // -------------------------------------------------------------------------
+    // Categories & Published Services (Public Read Enabled; Admin Read/Write All)
+    // -------------------------------------------------------------------------
+    match /categories/{categoryId} {
+      allow get: if isValidId(categoryId);
+      allow list: if resource.data.enabled == true || isAdmin();
+
+      allow create: if isValidId(categoryId)
+        && isAdmin()
+        && isValidServiceCategory(incoming(), categoryId)
+        && incoming().updatedAt == request.time;
+
+      allow update: if isValidId(categoryId)
+        && isAdmin()
+        && isValidServiceCategory(incoming(), categoryId)
+        && incoming().id == existing().id
+        && incoming().updatedAt == request.time;
+
+      allow delete: if isValidId(categoryId) && isAdmin();
+    }
+
+    match /services/{serviceId} {
+      allow get: if isValidId(serviceId) && (existing().enabled == true || isAdmin());
+      allow list: if resource.data.enabled == true || isAdmin();
+
+      allow create: if isValidId(serviceId)
+        && isAdmin()
+        && isValidPublishedService(incoming(), serviceId)
+        && incoming().updatedAt == request.time;
+
+      allow update: if isValidId(serviceId)
+        && isAdmin()
+        && isValidPublishedService(incoming(), serviceId)
+        && incoming().id == existing().id
+        && incoming().updatedAt == request.time;
+
+      allow delete: if isValidId(serviceId) && isAdmin();
+    }
+
+    // -------------------------------------------------------------------------
+    // Orders, Financial Ledger & Payment Proofs
+    // -------------------------------------------------------------------------
+    match /orders/{orderId} {
+      allow get: if isValidId(orderId) && isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+      allow create, update, delete: if isValidId(orderId) && isAdmin();
+    }
+
+    match /transactions/{transactionId} {
+      allow get: if isValidId(transactionId) && isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+      allow create, update, delete: if false;
+    }
+
+    match /paymentProofs/{proofId} {
+      allow get: if isValidId(proofId) && isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+      allow create: if isValidId(proofId)
+        && isSignedIn()
+        && isValidPaymentProof(incoming(), proofId)
+        && (
+          isAdmin() ||
+          (
+            incoming().userId == request.auth.uid
+            && incoming().status == 'Pending'
+            && (!hasTokenEmail() || incoming().userEmail.lower() == request.auth.token.email.lower())
+            && incoming().createdAt == request.time
+            && incoming().updatedAt == request.time
+          )
+        );
+      allow update, delete: if isValidId(proofId) && isAdmin();
+    }
+
+    // -------------------------------------------------------------------------
+    // Support Tickets & Messages
+    // -------------------------------------------------------------------------
+    match /tickets/{ticketId} {
+      allow get: if isValidId(ticketId) && isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+
+      allow create: if isValidId(ticketId)
+        && isSignedIn()
+        && isValidSupportTicket(incoming(), ticketId)
+        && incoming().userId == request.auth.uid
+        && incoming().status == 'Open'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isValidId(ticketId)
+        && isSignedIn()
+        && isValidSupportTicket(incoming(), ticketId)
+        && incoming().id == existing().id
+        && incoming().userId == existing().userId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (
+            existing().userId == request.auth.uid
+            && existing().status != 'Closed'
+            && incoming().status == 'Closed'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+          )
+        );
+
+      allow delete: if isValidId(ticketId) && isAdmin();
+
+      match /messages/{messageId} {
+        allow get: if isValidId(ticketId) && isValidId(messageId) && isSignedIn() && (
+          get(/databases/$(database)/documents/tickets/$(ticketId)).data.userId == request.auth.uid || isAdmin()
+        );
+        allow list: if isValidId(ticketId) && isSignedIn() && (
+          get(/databases/$(database)/documents/tickets/$(ticketId)).data.userId == request.auth.uid || isAdmin()
+        );
+
+        allow create: if isValidId(ticketId)
+          && isValidId(messageId)
+          && isSignedIn()
+          && isValidTicketMessage(incoming(), messageId, ticketId)
+          && incoming().senderId == request.auth.uid
+          && incoming().createdAt == request.time
+          && exists(/databases/$(database)/documents/tickets/$(ticketId))
+          && (
+            (
+              get(/databases/$(database)/documents/tickets/$(ticketId)).data.userId == request.auth.uid
+              && get(/databases/$(database)/documents/tickets/$(ticketId)).data.status != 'Closed'
+              && incoming().sender == 'user'
+            ) ||
+            (isAdmin() && incoming().sender == 'support')
+          );
+
+        allow update, delete: if false;
+      }
+    }
+
+    // -------------------------------------------------------------------------
+    // Global Site Settings, CMS, Legal Pages & CMS Revisions
+    // -------------------------------------------------------------------------
+    match /settings/{docId} {
+      allow get: if isValidId(docId) && (
+        docId in ['site', 'cms', 'legal'] || isAdmin()
+      );
+      allow list: if isAdmin();
+      allow create, update, delete: if isValidId(docId) && isAdmin();
+    }
+
+    match /cmsRevisions/{revId} {
+      allow get: if isValidId(revId) && isAdmin();
+      allow list: if isAdmin();
+      allow create, update, delete: if isValidId(revId) && isAdmin();
+    }
+
+    // -------------------------------------------------------------------------
+    // Audit Logs & Provider API Logs
+    // -------------------------------------------------------------------------
+    match /auditLogs/{logId} {
+      allow get: if isValidId(logId) && isAdmin();
+      allow list: if isAdmin();
+      allow create, update, delete: if false;
+    }
+
+    match /providerApiLogs/{logId} {
+      allow get: if isValidId(logId) && isAdmin();
+      allow list: if isAdmin();
+      allow create, update, delete: if false;
+    }
+  }
+}
